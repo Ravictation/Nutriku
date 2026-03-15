@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Meal Tracker</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>🍽️ Meal Tracker</h1>
+      <div id="stats-bar" class="stats-bar">
+        <span id="today-calories">0</span> / <span id="target-calories">--</span> cal
+        <span id="remaining-calories"></span>
+      </div>
+    </header>
+
+    <main>
+      <div id="setup-panel" class="panel hidden">
+        <h2>Welcome! Let's set up your profile</h2>
+        <form id="setup-form">
+          <input type="text" id="setup-name" placeholder="Your name" required>
+          <select id="setup-goal" required>
+            <option value="">Select goal</option>
+            <option value="bulking">Bulking</option>
+            <option value="diet">Diet</option>
+          </select>
+          <input type="number" id="setup-calories" placeholder="Daily calorie target" required>
+          <button type="submit">Start Tracking</button>
+        </form>
+      </div>
+
+      <div id="chat-panel" class="panel">
+        <div id="messages" class="messages"></div>
+
+        <div class="quick-add">
+          <select id="quick-meal-type">
+            <option value="breakfast">Breakfast</option>
+            <option value="lunch">Lunch</option>
+            <option value="dinner">Dinner</option>
+            <option value="snack">Snack</option>
+          </select>
+          <input type="text" id="quick-description" placeholder="What did you eat?">
+          <input type="number" id="quick-calories" placeholder="Calories">
+          <button id="quick-add-btn">Add</button>
+        </div>
+
+        <form id="chat-form" class="chat-input">
+          <input type="text" id="chat-input" placeholder="Type a message... (e.g., 'I had breakfast: 2 eggs')">
+          <button type="submit">Send</button>
+        </form>
+      </div>
+    </main>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
