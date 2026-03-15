@@ -2,8 +2,12 @@ require('dotenv').config();
 const express = require('express');
 const cors = require('cors');
 const path = require('path');
+const { GoogleGenerativeAI } = require('@google/generative-ai');
 
 const { initDatabase, getDb, saveDatabase, runQuery, getOne, getAll } = require('./database');
+
+const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
+const model = genAI.getGenerativeModel({ model: 'gemini-1.5-flash' });
 
 const app = express();
 app.use(cors());
@@ -95,6 +99,76 @@ async function startServer() {
       meals,
       remaining: (profile?.target_calories || 0) - totalCalories
     });
+  });
+
+  // POST /api/chat
+  app.post('/api/chat', async (req, res) => {
+    const { message } = req.body;
+
+    if (!message) {
+      return res.status(400).json({ error: 'Message required' });
+    }
+
+    const profile = getOne('SELECT * FROM user_profile ORDER BY id DESC LIMIT 1');
+    const today = new Date().toISOString().split('T')[0];
+    const todayMeals = getAll('SELECT * FROM meals WHERE date = ?', [today]);
+    const todayTotal = todayMeals.reduce((sum, m) => sum + m.calories, 0);
+
+    // Build context for Gemini
+    let systemPrompt = `You are a helpful meal tracking assistant. `;
+
+    if (profile) {
+      systemPrompt += `The user's name is ${profile.name}. `;
+      systemPrompt += `Their goal is ${profile.target_type} with a daily target of ${profile.target_calories} calories. `;
+    } else {
+      systemPrompt += `The user hasn't set up their profile yet. Ask them for their name, goal (bulking or diet), and daily calorie target. `;
+    }
+
+    if (todayMeals.length > 0) {
+      systemPrompt += `Today (${today}) they've eaten: ${todayMeals.map(m => `${m.meal_type}: ${m.description} (${m.calories} cal)`).join(', ')}. `;
+      systemPrompt += `Total so far: ${todayTotal} calories. `;
+    }
+
+    systemPrompt += `\n\nUser said: "${message}"\n\nRespond helpfully. If they mention a meal, extract the details and I'll log it. Format your response as JSON: { "response": "your message", "is_meal": true/false, "meal_type": "breakfast/lunch/dinner/snack or null", "description": "food description or null", "calories": number or null }`;
+
+    try {
+      const result = await model.generateContent(systemPrompt);
+      const responseText = result.response.text();
+
+      // Parse Gemini's response
+      let parsed;
+      try {
+        // Extract JSON from response
+        const jsonMatch = responseText.match(/\{[\s\S]*\}/);
+        parsed = jsonMatch ? JSON.parse(jsonMatch[0]) : { response: responseText, is_meal: false };
+      } catch {
+        parsed = { response: responseText, is_meal: false };
+      }
+
+      // If it's a meal, log it
+      let loggedMeal = null;
+      if (parsed.is_meal && parsed.meal_type && parsed.description && parsed.calories) {
+        runQuery(
+          'INSERT INTO meals (date, meal_type, description, calories) VALUES (?, ?, ?, ?)',
+          [today, parsed.meal_type, parsed.description, parsed.calories]
+        );
+        loggedMeal = getOne('SELECT * FROM meals ORDER BY id DESC LIMIT 1');
+      }
+
+      // Calculate updated stats
+      const newTotal = todayTotal + (loggedMeal?.calories || 0);
+      const remaining = profile ? profile.target_calories - newTotal : 0;
+
+      let finalResponse = parsed.response;
+      if (loggedMeal) {
+        finalResponse += `\n\n📊 Today: ${newTotal} / ${profile?.target_calories || '?'} cal (${remaining > 0 ? remaining + ' cal remaining' : 'over target!'})`;
+      }
+
+      res.json({ response: finalResponse, loggedMeal });
+    } catch (error) {
+      console.error('Gemini error:', error);
+      res.status(500).json({ error: 'AI processing failed' });
+    }
   });
 
   app.listen(PORT, () => {
