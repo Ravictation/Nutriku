@@ -1,9 +1,8 @@
 const API_BASE = '';
+const STORAGE_KEY = 'chat_messages';
 
 // DOM Elements
-const setupPanel = document.getElementById('setup-panel');
 const chatPanel = document.getElementById('chat-panel');
-const setupForm = document.getElementById('setup-form');
 const chatForm = document.getElementById('chat-form');
 const messagesDiv = document.getElementById('messages');
 const quickAddBtn = document.getElementById('quick-add-btn');
@@ -13,10 +12,36 @@ let profile = null;
 // Initialize
 async function init() {
   profile = await fetchProfile();
-  if (profile) {
-    showChat();
-    await updateStats();
+  showChat();
+  loadMessages();
+  await updateStats();
+}
+
+// Load messages from localStorage
+function loadMessages() {
+  const stored = localStorage.getItem(STORAGE_KEY);
+  if (stored) {
+    try {
+      const messages = JSON.parse(stored);
+      messages.forEach(msg => {
+        addMessage(msg.type, msg.text, false);
+      });
+    } catch (e) {
+      console.error('Failed to load messages:', e);
+    }
   }
+}
+
+// Save messages to localStorage
+function saveMessages() {
+  const messages = [];
+  document.querySelectorAll('.message').forEach(div => {
+    messages.push({
+      type: div.classList.contains('user') ? 'user' : 'bot',
+      text: div.textContent
+    });
+  });
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(messages));
 }
 
 async function fetchProfile() {
@@ -25,10 +50,7 @@ async function fetchProfile() {
 }
 
 function showChat() {
-  setupPanel.classList.add('hidden');
   chatPanel.classList.remove('hidden');
-
-  addMessage('bot', 'Hi! 👋 How can I help you track your meals today?');
 }
 
 async function updateStats() {
@@ -43,25 +65,6 @@ async function updateStats() {
   document.getElementById('remaining-calories').textContent =
     remaining > 0 ? `(${remaining} left)` : (remaining < 0 ? `(over by ${Math.abs(remaining)})` : '');
 }
-
-// Setup Form
-setupForm.addEventListener('submit', async (e) => {
-  e.preventDefault();
-
-  const name = document.getElementById('setup-name').value;
-  const target_type = document.getElementById('setup-goal').value;
-  const target_calories = parseInt(document.getElementById('setup-calories').value);
-
-  const res = await fetch(`${API_BASE}/api/profile`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ name, target_type, target_calories })
-  });
-
-  profile = await res.json();
-  showChat();
-  await updateStats();
-});
 
 // Quick Add
 quickAddBtn.addEventListener('click', async () => {
@@ -110,15 +113,22 @@ chatForm.addEventListener('submit', async (e) => {
   const data = await res.json();
 
   addMessage('bot', data.response);
+
+  // Refresh profile in case it was created
+  profile = await fetchProfile();
   await updateStats();
 });
 
-function addMessage(type, text) {
+function addMessage(type, text, shouldSave = true) {
   const div = document.createElement('div');
   div.className = `message ${type}`;
   div.textContent = text;
   messagesDiv.appendChild(div);
   messagesDiv.scrollTop = messagesDiv.scrollHeight;
+
+  if (shouldSave) {
+    saveMessages();
+  }
 }
 
 // Start

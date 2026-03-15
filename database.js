@@ -1,12 +1,16 @@
-const initSqlJs = require('sql.js');
-const fs = require('fs');
-const path = require('path');
+import initSqlJs from 'sql.js';
+import fs from 'fs';
+import path from 'path';
+import { fileURLToPath } from 'url';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
 
 const DB_PATH = path.join(__dirname, 'meal_tracker.db');
 
 let db = null;
 
-async function initDatabase() {
+export async function initDatabase() {
   const SQL = await initSqlJs();
 
   // Load existing database or create new one
@@ -40,11 +44,20 @@ async function initDatabase() {
     )
   `);
 
+  db.run(`
+    CREATE TABLE IF NOT EXISTS chat_history (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      role TEXT NOT NULL CHECK(role IN ('user', 'bot')),
+      message TEXT NOT NULL,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    )
+  `);
+
   saveDatabase();
   return db;
 }
 
-function saveDatabase() {
+export function saveDatabase() {
   if (db) {
     const data = db.export();
     const buffer = Buffer.from(data);
@@ -52,20 +65,17 @@ function saveDatabase() {
   }
 }
 
-// Helper functions to match better-sqlite3 API style
-function getDb() {
+export function getDb() {
   return db;
 }
 
-// Helper to run a query that doesn't return rows
-function runQuery(sql, params = []) {
+export function runQuery(sql, params = []) {
   const database = getDb();
   database.run(sql, params);
   saveDatabase();
 }
 
-// Helper to get a single row
-function getOne(sql, params = []) {
+export function getOne(sql, params = []) {
   const database = getDb();
   const stmt = database.prepare(sql);
   stmt.bind(params);
@@ -78,8 +88,7 @@ function getOne(sql, params = []) {
   return null;
 }
 
-// Helper to get all rows
-function getAll(sql, params = []) {
+export function getAll(sql, params = []) {
   const database = getDb();
   const results = [];
   const stmt = database.prepare(sql);
@@ -90,5 +99,3 @@ function getAll(sql, params = []) {
   stmt.free();
   return results;
 }
-
-module.exports = { initDatabase, getDb, saveDatabase, runQuery, getOne, getAll };
