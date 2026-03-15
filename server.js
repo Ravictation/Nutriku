@@ -42,6 +42,61 @@ async function startServer() {
     res.json(profile);
   });
 
+  // GET /api/meals
+  app.get('/api/meals', (req, res) => {
+    const { date } = req.query;
+    let query = 'SELECT * FROM meals';
+    const params = [];
+
+    if (date) {
+      query += ' WHERE date = ?';
+      params.push(date);
+    }
+
+    query += ' ORDER BY created_at DESC';
+
+    const meals = getAll(query, params);
+    res.json(meals);
+  });
+
+  // POST /api/meals
+  app.post('/api/meals', (req, res) => {
+    const { date, meal_type, description, calories, notes } = req.body;
+
+    if (!date || !meal_type || !description || !calories) {
+      return res.status(400).json({ error: 'Missing required fields' });
+    }
+
+    runQuery(
+      'INSERT INTO meals (date, meal_type, description, calories, notes) VALUES (?, ?, ?, ?, ?)',
+      [date, meal_type, description, calories, notes || null]
+    );
+
+    const meal = getOne('SELECT * FROM meals ORDER BY id DESC LIMIT 1');
+    res.json(meal);
+  });
+
+  // GET /api/stats?date=2026-03-15
+  app.get('/api/stats', (req, res) => {
+    const { date } = req.query;
+
+    if (!date) {
+      return res.status(400).json({ error: 'Date required' });
+    }
+
+    const meals = getAll('SELECT * FROM meals WHERE date = ?', [date]);
+    const totalCalories = meals.reduce((sum, meal) => sum + meal.calories, 0);
+    const profile = getOne('SELECT * FROM user_profile ORDER BY id DESC LIMIT 1');
+
+    res.json({
+      date,
+      totalCalories,
+      targetCalories: profile?.target_calories || 0,
+      meals,
+      remaining: (profile?.target_calories || 0) - totalCalories
+    });
+  });
+
   app.listen(PORT, () => {
     console.log(`Server running on http://localhost:${PORT}`);
   });
